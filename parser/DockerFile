@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y default-jdk wget unzip && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements.txt /app/requirements.txt
+RUN pip install -r requirements.txt
+COPY . /app
+# Generate parser on build (if grammar is in repo)
+RUN mkdir -p build/grammars && \
+    if [ -f grammars/StructuredText.g4 ]; then antlr4 -Dlanguage=Python3 -o build/grammars grammars/StructuredText.g4; fi
+CMD ["python","-m","src.cli_verify","--code","samples/pump_controller.st","--props","samples/pump_controller.props","--out","out.json","--require-safe","--compliance"]
