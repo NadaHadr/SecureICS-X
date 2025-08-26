@@ -1,0 +1,54 @@
+name: Verify PLC Programs
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system deps (nuXmv optional)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y default-jdk antlr4 make cmake wget unzip
+          # Optional: install nuXmv prebuilt (if available), else rely on z3 fallback
+          # wget -qO- https://.../nuXmv.tgz | sudo tar xz -C /usr/local/ || true
+          python -m pip install --upgrade pip
+
+      - name: Create venv and install Python deps
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install -r parser/requirements.txt
+
+      - name: Generate ANTLR parser (if grammar present)
+        run: |
+          . .venv/bin/activate
+          pushd parser
+          mkdir -p build/grammars
+          antlr4 -Dlanguage=Python3 -o build/grammars grammars/StructuredText.g4
+          popd
+
+      - name: Run CLI verifier on samples
+        run: |
+          . .venv/bin/activate
+          cd parser
+          python -m src.cli_verify --code samples/pump_controller.st --props samples/pump_controller.props --out out.json --require-safe --compliance
+          echo "Artifacts bundle:"
+          jq -r '.bundle' out.json
+
+      - name: Upload artifacts bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: securicsx-bundle
+          path: parser/artifacts/
